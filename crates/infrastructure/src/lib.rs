@@ -22,6 +22,10 @@ pub enum Error {
     Limit,
     #[error("An account already uses this email.")]
     Email,
+    #[error("This Google account cannot be connected to the current workspace.")]
+    GoogleAlreadyLinked,
+    #[error("The session used to start Google linking has ended.")]
+    GoogleLinkSessionEnded,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -30,6 +34,15 @@ pub struct Account {
     pub id: Uuid,
     pub email: String,
     pub workspace_id: Uuid,
+    pub google_connected: bool,
+}
+
+#[derive(sqlx::FromRow)]
+pub struct GoogleAttempt {
+    pub nonce: String,
+    pub verifier: String,
+    pub resume_editor: bool,
+    pub link_user_id: Option<Uuid>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -112,16 +125,17 @@ impl Db {
             id,
             email: email.into(),
             workspace_id,
+            google_connected: false,
         })
     }
 
     pub async fn credentials(&self, email: &str) -> Result<Option<(Uuid, String)>, Error> {
-        Ok(
-            sqlx::query_as("SELECT id,password_hash FROM users WHERE email=$1")
-                .bind(email)
-                .fetch_optional(&self.0)
-                .await?,
+        Ok(sqlx::query_as(
+            "SELECT id,password_hash FROM users WHERE email=$1 AND password_hash IS NOT NULL",
         )
+        .bind(email)
+        .fetch_optional(&self.0)
+        .await?)
     }
 
     pub async fn rotate_session(
@@ -147,7 +161,7 @@ impl Db {
     }
 
     pub async fn session(&self, token: &[u8]) -> Result<Option<Account>, Error> {
-        Ok(sqlx::query_as("SELECT u.id,u.email,w.id AS workspace_id FROM sessions s JOIN users u ON s.user_id=u.id JOIN workspaces w ON w.owner_id=u.id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp()")
+        Ok(sqlx::query_as("SELECT u.id,u.email,w.id AS workspace_id, EXISTS(SELECT 1 FROM google_identities g WHERE g.user_id=u.id) AS google_connected FROM sessions s JOIN users u ON s.user_id=u.id JOIN workspaces w ON w.owner_id=u.id WHERE s.token_hash=$1 AND s.expires_at>clock_timestamp()")
             .bind(token).fetch_optional(&self.0).await?)
     }
 
@@ -156,6 +170,97 @@ impl Db {
             .bind(token)
             .execute(&self.0)
             .await?;
+        Ok(())
+    }
+
+    pub async fn save_google_attempt(
+        &self,
+        state_hash: &[u8],
+        browser_hash: &[u8],
+        attempt: GoogleAttempt,
+    ) -> Result<(), Error> {
+        sqlx::query("DELETE FROM google_sign_in_attempts WHERE expires_at<=clock_timestamp()")
+            .execute(&self.0)
+            .await?;
+        sqlx::query("INSERT INTO google_sign_in_attempts(state_hash,browser_hash,nonce,verifier,resume_editor,link_user_id) VALUES($1,$2,$3,$4,$5,$6)")
+            .bind(state_hash).bind(browser_hash).bind(attempt.nonce).bind(attempt.verifier)
+            .bind(attempt.resume_editor).bind(attempt.link_user_id).execute(&self.0).await?;
+        Ok(())
+    }
+
+    pub async fn take_google_attempt(
+        &self,
+        state_hash: &[u8],
+        browser_hash: &[u8],
+    ) -> Result<Option<GoogleAttempt>, Error> {
+        Ok(sqlx::query_as("DELETE FROM google_sign_in_attempts WHERE state_hash=$1 AND browser_hash=$2 AND expires_at>clock_timestamp() RETURNING nonce,verifier,resume_editor,link_user_id")
+            .bind(state_hash).bind(browser_hash).fetch_optional(&self.0).await?)
+    }
+
+    pub async fn google_sign_in(
+        &self,
+        subject: &str,
+        email: &str,
+        link_user: Option<Uuid>,
+        session_hash: &[u8],
+        previous_session: Option<&[u8]>,
+    ) -> Result<(), Error> {
+        let mut tx = self.0.begin().await?;
+        // Serialize creation and linking for a Google identity across all app instances.
+        sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))")
+            .bind(subject)
+            .execute(&mut *tx)
+            .await?;
+        let existing: Option<Uuid> =
+            sqlx::query_scalar("SELECT user_id FROM google_identities WHERE subject=$1")
+                .bind(subject)
+                .fetch_optional(&mut *tx)
+                .await?;
+        let user_id = match (link_user, existing) {
+            (Some(user_id), owner) => {
+                let session = previous_session.ok_or(Error::GoogleLinkSessionEnded)?;
+                sqlx::query_scalar::<_, Uuid>("SELECT user_id FROM sessions WHERE token_hash=$1 AND user_id=$2 AND expires_at>clock_timestamp() FOR UPDATE")
+                    .bind(session).bind(user_id).fetch_optional(&mut *tx).await?
+                    .ok_or(Error::GoogleLinkSessionEnded)?;
+                if owner.is_some_and(|owner| owner != user_id) {
+                    return Err(Error::GoogleAlreadyLinked);
+                }
+                if owner.is_none() {
+                    let inserted = sqlx::query("INSERT INTO google_identities(subject,user_id) VALUES($1,$2) ON CONFLICT(user_id) DO NOTHING").bind(subject).bind(user_id).execute(&mut *tx).await?;
+                    if inserted.rows_affected() == 0 {
+                        return Err(Error::GoogleAlreadyLinked);
+                    }
+                }
+                user_id
+            }
+            (None, Some(owner)) => owner,
+            (None, None) => {
+                let id: Uuid = sqlx::query_scalar("INSERT INTO users(email) VALUES($1) ON CONFLICT(email) DO NOTHING RETURNING id")
+                    .bind(email).fetch_optional(&mut *tx).await?.ok_or(Error::Email)?;
+                sqlx::query("INSERT INTO workspaces(owner_id) VALUES($1)")
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+                sqlx::query("INSERT INTO google_identities(subject,user_id) VALUES($1,$2)")
+                    .bind(subject)
+                    .bind(id)
+                    .execute(&mut *tx)
+                    .await?;
+                id
+            }
+        };
+        if let Some(previous) = previous_session {
+            sqlx::query("DELETE FROM sessions WHERE token_hash=$1")
+                .bind(previous)
+                .execute(&mut *tx)
+                .await?;
+        }
+        sqlx::query("INSERT INTO sessions VALUES($1,$2,clock_timestamp()+interval '7 days')")
+            .bind(session_hash)
+            .bind(user_id)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -368,6 +473,100 @@ impl Db {
             .execute(&self.0)
             .await?;
         sqlx::query("DELETE FROM ai_quota WHERE usage_day < (clock_timestamp() AT TIME ZONE 'UTC')::date-30").execute(&self.0).await?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[sqlx::test(migrations = "../../migrations")]
+    #[ignore = "requires an isolated PostgreSQL server"]
+    async fn google_account_lifecycle(pool: PgPool) -> sqlx::Result<()> {
+        let db = Db(pool);
+        let email = "google@example.test";
+        db.google_sign_in("google-one", email, None, b"first", None)
+            .await
+            .unwrap();
+        let new = db.session(b"first").await.unwrap().unwrap();
+        assert!(new.google_connected);
+        assert!(db.credentials(email).await.unwrap().is_none());
+
+        db.google_sign_in(
+            "google-one",
+            "changed@example.test",
+            None,
+            b"second",
+            Some(b"first"),
+        )
+        .await
+        .unwrap();
+        let returning = db.session(b"second").await.unwrap().unwrap();
+        assert_eq!(returning.id, new.id);
+        assert_eq!(returning.workspace_id, new.workspace_id);
+        assert!(db.session(b"first").await.unwrap().is_none());
+
+        let local = db
+            .register("local@example.test", "fixture", b"local")
+            .await
+            .unwrap();
+        assert!(matches!(
+            db.google_sign_in("google-two", &local.email, None, b"blocked", None)
+                .await,
+            Err(Error::Email)
+        ));
+        assert!(matches!(
+            db.google_sign_in(
+                "google-two",
+                &local.email,
+                Some(local.id),
+                b"blocked",
+                Some(b"second")
+            )
+            .await,
+            Err(Error::GoogleLinkSessionEnded)
+        ));
+        assert!(matches!(
+            db.google_sign_in(
+                "google-one",
+                &local.email,
+                Some(local.id),
+                b"blocked",
+                Some(b"local")
+            )
+            .await,
+            Err(Error::GoogleAlreadyLinked)
+        ));
+        db.google_sign_in(
+            "google-two",
+            &local.email,
+            Some(local.id),
+            b"connected",
+            Some(b"local"),
+        )
+        .await
+        .unwrap();
+        assert!(db.session(b"local").await.unwrap().is_none());
+        assert_eq!(
+            db.session(b"connected")
+                .await
+                .unwrap()
+                .unwrap()
+                .workspace_id,
+            local.workspace_id
+        );
+        db.google_sign_in("google-two", &local.email, None, b"google-local", None)
+            .await
+            .unwrap();
+        assert_eq!(
+            db.session(b"google-local").await.unwrap().unwrap().id,
+            local.id
+        );
+        assert_eq!(
+            db.credentials(&local.email).await.unwrap().unwrap().0,
+            local.id
+        );
         Ok(())
     }
 }

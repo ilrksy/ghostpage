@@ -19,6 +19,10 @@ services:
           property: connectionString
       - key: GHOST_MODERATOR_TOKEN
         generateValue: true
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
       - key: GOOGLE_GENERATIVE_AI_API_KEY
         sync: false
       - key: AI_DEFAULT_MODEL

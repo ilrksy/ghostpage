@@ -5,12 +5,13 @@ test('create a draft from a template, publish, report, and revoke across browser
   const email=randomUUID()+'@example.test';
   const password='Browser lifecycle test only.';
   await page.goto('/');
-  await expect(page.getByRole('heading',{level:1})).toHaveText(/Create\.\s*Share\.\s*Disappear\./);
+  await expect(page.getByRole('heading',{level:1})).toHaveText('A web page with an end date.');
+  await expect(page.frameLocator('iframe[title="GhostPage preview"]').getByRole('heading',{name:'Studio open day'})).toBeVisible();
   await page.getByRole('button',{name:'Simulate expiry'}).click();
-  await expect(page.getByText('This preview has ended.')).toBeVisible();
-  await page.getByRole('link',{name:'Explore templates'}).click();
+  await expect(page.getByText('This page is no longer available.')).toBeVisible();
+  await page.getByRole('link',{name:'Browse templates'}).click();
   await page.getByRole('link',{name:/product launch/i}).click();
-  await expect(page.frameLocator('iframe[title="GhostPage preview"]').getByRole('heading',{name:'Something new is coming.'})).toBeVisible();
+  await expect(page.frameLocator('iframe[title="GhostPage preview"]').getByRole('heading',{name:'Field Notes is out'})).toBeVisible();
   await page.getByLabel('Title',{exact:true}).fill('Launch for browser QA');
   await page.getByRole('link',{name:'Create an account'}).click();
   await page.getByLabel('Email',{exact:true}).fill(email);
@@ -47,10 +48,22 @@ test('create a draft from a template, publish, report, and revoke across browser
 test('marketing and local editor fit a narrow viewport',async({page})=>{
   await page.setViewportSize({width:390,height:844});
   await page.goto('/');
-  await expect(page.getByRole('link',{name:'Create a GhostPage'})).toBeVisible();
+  await expect(page.getByRole('link',{name:'Create a page'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.goto('/editor');
   await page.getByRole('button',{name:'Mobile preview'}).click();
   await expect(page.frameLocator('iframe[title="GhostPage preview"]').getByRole('heading',{name:'Untitled page'})).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the Google button starts a browser-bound authorization flow',async({page})=>{
+  test.skip(process.env.GHOST_TEST_GOOGLE!=='1','Run against a test server with Google enabled.');
+  await page.route('https://accounts.google.com/o/oauth2/v2/auth?**',route=>route.fulfill({status:200,body:'OAuth navigation captured'}));
+  await page.goto('/login');
+  await page.getByRole('button',{name:'Continue with Google'}).click();
+  await expect(page).toHaveURL(/^https:\/\/accounts\.google\.com\/o\/oauth2\/v2\/auth\?/);
+  const outbound=new URL(page.url());
+  expect(outbound.searchParams.get('code_challenge_method')).toBe('S256');
+  expect(outbound.searchParams.get('scope')).toBe('openid email');
+  expect(outbound.searchParams.get('client_secret')).toBeNull();
 });

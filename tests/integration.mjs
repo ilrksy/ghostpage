@@ -87,7 +87,7 @@ const batch=await Promise.all(Array.from({length:4},(_,index)=>send('/api/pages'
 const quota=await Promise.all(batch.map(draft=>fetch(base+'/api/pages/'+draft.id+'/publish',{method:'POST',headers:{...extra,Cookie:first},body:JSON.stringify({revision:1,minutes:60})})));
 assert.deepEqual(quota.map(r=>r.status).sort(),[200,200,200,429]);
 await Promise.all(quota.map(r=>r.text()));
-assert.deepEqual(await(await send('/api/config')).json(),{aiAvailable:false});
+assert.deepEqual(await(await send('/api/config')).json(),{aiAvailable:false,googleAvailable:process.env.GHOST_TEST_GOOGLE==='1'});
 await send('/api/ai/generate',{method:'POST',token:first,body:{prompt:'A product launch page'},status:503});
 await send('/api/logout',{method:'POST',token:secondDevice,status:204});
 await send('/api/me',{token:secondDevice,status:401});

@@ -19,6 +19,9 @@ jobs:
       DATABASE_URL: postgresql://ghostpage:local-ci-password@localhost:5432/ghostpage
       GHOST_TEST_PG_URL: postgresql://ghostpage:local-ci-password@localhost:5432/ghostpage
       GHOST_MODERATOR_TOKEN: ghostpage-ephemeral-github-actions-test
+      GOOGLE_OAUTH_CLIENT_ID: ghostpage-ci.apps.googleusercontent.com
+      GOOGLE_OAUTH_CLIENT_SECRET: fictional-ci-value
+      GHOST_TEST_GOOGLE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +33,7 @@ jobs:
       - run: cargo +1.98 fmt --check
       - run: cargo +1.98 clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo +1.98 test --locked --workspace
+      - run: cargo +1.98 test --locked --workspace google_account_lifecycle -- --ignored
       - run: npm ci && npm run build
         working-directory: web
       - run: npm run api:types -- --check && npm audit --audit-level high
@@ -44,4 +48,5 @@ jobs:
           trap 'kill $! 2>/dev/null || true; cat /tmp/ghostpage-ci.log' EXIT
           curl --fail --retry 30 --retry-connrefused --retry-delay 1 "$APP_URL/readyz"
           node tests/integration.mjs
+          node tests/google-auth.mjs
           npm --prefix web run test:e2e

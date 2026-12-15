@@ -1,3 +1,5 @@
+mod google;
+
 use anyhow::{ensure, Context, Result};
 use argon2::{
     password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString},
@@ -40,6 +42,7 @@ struct App {
     secure: bool,
     moderator: Option<[u8; 32]>,
     gemini: Option<Gemini>,
+    google: Option<google::GoogleAuth>,
     dummy_hash: Arc<String>,
     password_slots: Arc<Semaphore>,
     ai_slots: Arc<Semaphore>,
@@ -149,6 +152,12 @@ impl From<DbError> for ApiError {
                 "account_exists",
                 "An account already uses this email.",
             ),
+            DbError::GoogleAlreadyLinked => Self(
+                StatusCode::CONFLICT,
+                "google_already_linked",
+                "This Google account cannot be linked to the current workspace.",
+            ),
+            DbError::GoogleLinkSessionEnded => Self::unauthenticated(),
             DbError::Sql(_) => Self::internal(),
         }
     }
@@ -177,11 +186,18 @@ fn hash(secret: &str) -> [u8; 32] {
 }
 
 fn cookie(app: &App, key: &str, seconds: u64) -> HeaderValue {
-    let name = if app.secure {
+    signed_cookie(app, session_cookie_name(app), key, seconds)
+}
+
+fn session_cookie_name(app: &App) -> &'static str {
+    if app.secure {
         "__Host-ghostpage"
     } else {
         "ghostpage"
-    };
+    }
+}
+
+fn signed_cookie(app: &App, name: &str, key: &str, seconds: u64) -> HeaderValue {
     let secure = if app.secure { "; Secure" } else { "" };
     HeaderValue::from_str(&format!(
         "{name}={key}; Path=/; HttpOnly; SameSite=Lax; Max-Age={seconds}{secure}"
@@ -190,19 +206,20 @@ fn cookie(app: &App, key: &str, seconds: u64) -> HeaderValue {
 }
 
 fn current_session(app: &App, headers: &HeaderMap) -> Option<[u8; 32]> {
-    let name = if app.secure {
-        "__Host-ghostpage="
-    } else {
-        "ghostpage="
-    };
+    read_cookie(headers, session_cookie_name(app))
+}
+
+fn read_cookie(headers: &HeaderMap, name: &str) -> Option<[u8; 32]> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
-        .filter_map(|part| part.trim().strip_prefix(name))
-        .find(|value| value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .map(hash)
+        .filter_map(|part| part.trim().split_once('='))
+        .find(|(key, value)| {
+            *key == name && value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+        })
+        .map(|(_, value)| hash(value))
 }
 
 struct SignedIn(Account);
@@ -246,21 +263,12 @@ struct Credentials {
 
 impl Credentials {
     fn normalize(self, register: bool) -> ApiResult<(String, String)> {
-        let email = self.email.trim().to_ascii_lowercase();
-        let valid_email = email.len() <= 254
-            && email.is_ascii()
-            && !email
-                .bytes()
-                .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
-            && email.split_once('@').is_some_and(|(name, domain)| {
-                !name.is_empty()
-                    && !domain.contains('@')
-                    && domain.contains('.')
-                    && !domain.starts_with('.')
-                    && !domain.ends_with('.')
-            });
-        if !valid_email
-            || self.password.len() > 128
+        let email = canonical_email(&self.email).ok_or_else(|| {
+            ApiError::invalid(
+                "Enter a valid email address and a password of at least 12 characters.",
+            )
+        })?;
+        if self.password.len() > 128
             || self.password.is_empty()
             || (register && self.password.chars().count() < 12)
         {
@@ -270,6 +278,23 @@ impl Credentials {
         }
         Ok((email, self.password))
     }
+}
+
+fn canonical_email(value: &str) -> Option<String> {
+    let email = value.trim().to_ascii_lowercase();
+    let valid_email = email.len() <= 254
+        && email.is_ascii()
+        && !email
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        && email.split_once('@').is_some_and(|(name, domain)| {
+            !name.is_empty()
+                && !domain.contains('@')
+                && domain.contains('.')
+                && !domain.starts_with('.')
+                && !domain.ends_with('.')
+        });
+    valid_email.then_some(email)
 }
 
 async fn register(
@@ -457,7 +482,7 @@ async fn preview(Input(page): Input<Page>) -> ApiResult<Html<String>> {
 }
 
 fn unavailable(status: StatusCode, text: &str) -> Response {
-    (status, Html(format!("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>Page unavailable · GhostPage</title><style>body{{background:#101014;color:#fafafa;font:1.2rem system-ui;padding:10vw}}a{{color:#c5b6ff}}</style><main><h1>{text}</h1><a href='/'>GhostPage</a></main></html>"))).into_response()
+    (status, Html(format!("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=robots content=noindex><title>Page unavailable · GhostPage</title><style>body{{background:#fbfaf3;color:#203025;font:1.2rem system-ui;padding:10vw}}a{{color:#214b35}}</style><main><h1>{text}</h1><a href='/'>GhostPage</a></main></html>"))).into_response()
 }
 
 async fn public(State(app): State<App>, Path(value): Path<String>) -> Response {
@@ -567,7 +592,7 @@ async fn moderate(
 }
 
 async fn config(State(app): State<App>) -> Json<serde_json::Value> {
-    Json(json!({"aiAvailable": app.gemini.is_some()}))
+    Json(json!({"aiAvailable": app.gemini.is_some(), "googleAvailable": app.google.is_some()}))
 }
 
 #[derive(Deserialize)]
@@ -776,6 +801,7 @@ async fn main() -> Result<()> {
         origin: url.origin().ascii_serialization(),
         moderator: moderator.as_deref().map(hash),
         gemini,
+        google: google::GoogleAuth::from_env(&url)?,
         dummy_hash: Arc::new(
             password_hash("startup-only dummy password")
                 .map_err(|_| anyhow::anyhow!("Password hashing setup failed"))?,
@@ -792,6 +818,8 @@ async fn main() -> Result<()> {
     );
     let api = Router::new()
         .route("/config", get(config))
+        .route("/auth/google/start", post(google::start))
+        .route("/auth/google/callback", get(google::callback))
         .route("/register", post(register))
         .route("/login", post(login))
         .route("/logout", post(logout))

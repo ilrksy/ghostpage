@@ -7,8 +7,10 @@ Browser mutations require the `X-GhostPage: 1` header, same origin and JSON when
 | Method and route | Authentication | Request or behavior |
 |---|---|---|
 | POST /api/register, /api/login | None | `{email,password}`; sets a session. |
+| POST /api/auth/google/start | Session for linking | `{resumeEditor?,connect?}`; returns the Google authorization URL and sets a browser binding cookie. |
+| GET /api/auth/google/callback | Google response | Verifies the one-time attempt, exchanges the code and redirects to the app. |
 | POST /api/logout, GET /api/me | Session | Invalidates the current session or returns account and workspace. |
-| GET /api/config | None | Whether AI is configured. |
+| GET /api/config | None | Whether Google sign-in and AI are configured. |
 | GET /api/pages | Session | Up to 50 pages from the account workspace, most recent first. |
 | POST /api/pages | Session | Versioned `Page` object, creates draft. |
 | GET /api/pages/{id} | Session | Fetch a draft and the current publication state. |

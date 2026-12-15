@@ -813,6 +813,117 @@
           }
         }
       }
+    },
+    "/api/auth/google/start": {
+      "post": {
+        "operationId": "startGoogleSignIn",
+        "summary": "Start a Google sign-in or link an existing signed-in account",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-GhostPage",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "const": "1"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "resumeEditor": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "connect": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Google authorization URL and browser binding cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "url"
+                  ]
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Application error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/google/callback": {
+      "get": {
+        "operationId": "completeGoogleSignIn",
+        "summary": "Validate one Google sign-in response and redirect to the app",
+        "security": [],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "error",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "Redirect to the workspace, editor or sign-in feedback"
+          },
+          "503": {
+            "description": "Google sign-in has not been configured"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -823,7 +934,8 @@
         "required": [
           "id",
           "email",
-          "workspaceId"
+          "workspaceId",
+          "googleConnected"
         ],
         "properties": {
           "id": {
@@ -837,6 +949,9 @@
           "workspaceId": {
             "type": "string",
             "format": "uuid"
+          },
+          "googleConnected": {
+            "type": "boolean"
           }
         }
       },
@@ -1064,10 +1179,14 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "aiAvailable"
+          "aiAvailable",
+          "googleAvailable"
         ],
         "properties": {
           "aiAvailable": {
+            "type": "boolean"
+          },
+          "googleAvailable": {
             "type": "boolean"
           }
         }

@@ -3,12 +3,12 @@ import {
   useEffect, useState, type FormEvent, type ReactNode,
 } from 'react';
 import {
-  ArrowDown, ArrowDownRight, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Check,
-  Clock3, ExternalLink, FileText, Globe2, LayoutTemplate, Link2, LockKeyhole,
-  Monitor, Plus, Search, Shield, Smartphone, Sparkles, X,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpRight, Check,
+  Clock3, ExternalLink, FileText, Globe2, LayoutTemplate, Link2,
+  Monitor, Plus, Search, Settings, Smartphone, X,
 } from 'lucide-react';
 import { z } from 'zod';
-import { ApiError, blank, dateTime, errorText, request, templates, type Account, type Block, type OwnedPage, type Page, type PageStatus, type Theme } from './model';
+import { ApiError, blank, dateTime, errorText, request, templates, type Account, type Config, type Block, type OwnedPage, type Page, type PageStatus, type Theme } from './model';
 import './style.css';
 
 const path = window.location.pathname.replace(/\/$/,'') || '/';
@@ -23,7 +23,7 @@ function Brand() {
 function Header({account}:{account?:Account|null}) {
   return <header className="topbar"><div className="shell bar">
     <Brand/>
-    <nav aria-label="Main navigation" className="topnav"><a href="/#how">How it works</a><a href="/templates">Templates</a></nav>
+    <nav aria-label="Main navigation" className="topnav"><a href="/templates">Templates</a></nav>
     <div className="top-actions">{account ? <a className="button secondary small" href={pagesPath}>Dashboard <ArrowUpRight size={15}/></a>
       : <><a className="login-link" href="/login">Log in</a><a className="button secondary small" href="/register">Get started <ArrowUpRight size={15}/></a></>}</div>
   </div></header>;
@@ -39,6 +39,14 @@ function ButtonLink({children, href, variant='primary'}:{children:ReactNode;href
   return <a className={'button '+variant} href={href}>{children}</a>;
 }
 
+const examplePage: Page = {
+  schemaVersion: 1,
+  title: 'Studio open day',
+  description: 'Saturday, 2–5 pm · 18 Market Street',
+  theme: 'paper',
+  sections: [{type:'paragraph',text:'Drop in for a tour and meet the people who work here.'}],
+};
+
 function Landing({account}:{account:Account|null}) {
   const [ended,setEnded] = useState(false);
   return <>
@@ -46,40 +54,32 @@ function Landing({account}:{account:Account|null}) {
     <main id="main">
       <section className="shell hero">
         <div className="hero-copy">
-          <div className="eyebrow"><span className="status-dot"/> Temporary publishing</div>
-          <h1>Create.<br/>Share.<br/><em>Disappear.</em></h1>
-          <p>Build a beautiful temporary website. Share it with anyone and decide when the link stops working.</p>
-          <div className="hero-actions"><ButtonLink href={account?'/dashboard/pages/new':'/register'}>Create a GhostPage <ArrowRight size={19}/></ButtonLink>
-            <a className="text-link" href="/templates">Explore templates <ArrowUpRight size={16}/></a></div>
+          <h1>A web page with an <em>end date.</em></h1>
+          <p>Make a page for an event, announcement or client preview. Share one link and choose when it expires.</p>
+          <div className="hero-actions"><ButtonLink href={account?'/dashboard/pages/new':'/register'}>Create a page <ArrowRight size={18}/></ButtonLink>
+            <a className="text-link" href="/templates">Browse templates <ArrowUpRight size={15}/></a></div>
         </div>
-        <div className="hero-visual" aria-label="Interactive example of page expiry">
-          <div className="orbit orbit-one"/><div className="orbit orbit-two"/><div className="orbit orbit-three"/>
-          <div className="browser">
-            <div className="browser-bar"><div className="window-dots"><i/><i/><i/></div><span><LockKeyhole size={12}/> /p/studio-preview</span></div>
-            <div className={'sample '+(ended?'sample-ended':'')}>
-              <div className="sample-orbit"/><div className="sample-orbit second"/>
-              <div className="sample-brand"><span className="sample-logo"/> STUDIO SIGNAL</div>
-              {ended ? <div className="sample-copy"><span className="sample-tag">410 · LINK EXPIRED</span><h2>This preview has ended.</h2><p>The original page is no longer served.</p></div>
-                : <div className="sample-copy"><span className="sample-tag">TIMED PREVIEW · 24H</span><h2>Good things<br/>are coming.</h2><p>A first look at what we’ve been building.</p></div>}
-            </div>
+        <div className="sample-panel">
+          <div className="sample-toolbar">
+            <span><LayoutTemplate size={16}/> Page preview</span>
+            <a className="text-link" href="/editor?template=event">Use template <ArrowUpRight size={14}/></a>
           </div>
-          <div className="lifecycle"><div><span className={'status-dot '+(ended?'off':'')}/><strong>{ended?'Expired':'Live now'}</strong></div>
-            <button className="demo-toggle" onClick={()=>setEnded(!ended)}><Clock3 size={15}/>{ended?'Reset demo':'Simulate expiry'}<ArrowUpRight size={14}/></button>
+          {ended ? <div className="example-ended"><Clock3 size={24}/><h2>This page is no longer available.</h2><p>The link has expired.</p></div>
+            : <Preview page={examplePage} mobile={false}/>}
+          <div className="sample-controls">
+            <span><Clock3 size={16}/> {ended?'After expiry':'Before expiry'}</span>
+            <button className="button secondary small" onClick={()=>setEnded(!ended)}>{ended?'Show preview':'Simulate expiry'}</button>
           </div>
         </div>
       </section>
-      <section className="process" id="how"><div className="shell">
-        <div className="section-head"><h2>Published in minutes.</h2><a href="/templates" className="text-link">Browse templates <ArrowDownRight size={18}/></a></div>
-        <div className="steps">
-          <article><LayoutTemplate/><h3>Start with a layout</h3><p>Pick a template, start from scratch, or draft copy with AI when available.</p></article>
-          <article><Link2/><h3>Share one link</h3><p>Edit the page on any device and send the published link to your audience.</p></article>
-          <article><Clock3/><h3>Set an end time</h3><p>Choose an expiry up to 24 hours away or revoke the link when you’re done.</p></article>
-        </div>
+      <section className="process" id="how"><div className="shell steps">
+        <article><LayoutTemplate size={20}/><div><h2>Start with a template</h2><p>Choose a layout and edit the content in your browser.</p></div></article>
+        <article><Link2 size={20}/><div><h2>Send one link</h2><p>Anyone with the link can open the page while it’s live.</p></div></article>
+        <article><Clock3 size={20}/><div><h2>Set an expiry</h2><p>Choose 5 minutes to 24 hours or revoke the link early.</p></div></article>
       </div></section>
-      <section className="shell faq"><h2>Good to know</h2>
-        <details><summary>Can someone open my link without an account?</summary><p>Yes. During the publication window, anyone with the link can open the page.</p></details>
-        <details><summary>What happens when the page expires?</summary><p>GhostPage stops serving the published page. Copies and screenshots made by visitors remain with them.</p></details>
-        <details><summary>Can I make a change after sharing?</summary><p>Yes. Changes stay in your draft until you publish it again. Revoking a page ends access to that link.</p></details>
+      <section className="shell faq"><h2>Frequently asked questions</h2>
+        <details><summary>What happens when a page expires?</summary><p>GhostPage stops serving the page. Visitors may still have copies or screenshots they already saved.</p></details>
+        <details><summary>Can I edit a published page?</summary><p>Yes. Your changes stay in the draft until you publish it again.</p></details>
       </section>
     </main><Footer/>
   </>;
@@ -87,7 +87,7 @@ function Landing({account}:{account:Account|null}) {
 
 function Templates({account}:{account:Account|null}) {
   return <><Header account={account}/><main className="shell section-page">
-    <div className="eyebrow"><LayoutTemplate size={15}/> Template library</div><h1>Make it yours.</h1>
+    <h1>Templates</h1>
     <p>Pick a starting point, then edit the copy, layout and theme.</p>
     <TemplateCards/>
     <ButtonLink href="/editor" variant="secondary">Start with a blank page <ArrowRight size={17}/></ButtonLink>
@@ -95,14 +95,32 @@ function Templates({account}:{account:Account|null}) {
 }
 function TemplateCards() {
   return <div className="templates">{templates.map(template=><a className="template-card" href={'/editor?template='+template.id} key={template.id}>
-    <div className={'template-art '+template.page.theme}><small>{template.category}</small><strong>{template.page.title}</strong></div>
+    <div className={'template-art '+template.page.theme}><strong>{template.page.title}</strong></div>
     <span>{template.label}<ArrowUpRight size={17}/></span>
   </a>)}</div>;
 }
 
-function Auth({register}:{register:boolean}) {
+const googleFeedback: Record<string,string> = {
+  cancelled: 'Google sign-in was cancelled.',
+  expired: 'This Google sign-in request expired. Start it again.',
+  failed: 'Google sign-in could not be completed. Try again.',
+  existing: 'This email already has an account. Sign in with your password and connect Google from Account settings.',
+  linked: 'This Google account is already connected to a workspace.',
+};
+
+function googleNotice() {
+  const code = current.get('google');
+  return code && Object.hasOwn(googleFeedback, code) ? googleFeedback[code] : '';
+}
+
+async function beginGoogle(options:{resumeEditor?:boolean;connect?:boolean}) {
+  const result=await request<{url:string}>('/api/auth/google/start','POST',options);
+  move(result.url);
+}
+
+function Auth({register,google}:{register:boolean;google:boolean}) {
   const [pending,setPending] = useState(false);
-  const [error,setError] = useState('');
+  const [error,setError] = useState(googleNotice);
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
   async function submit(event:FormEvent) {
@@ -116,16 +134,27 @@ function Auth({register}:{register:boolean}) {
       move(current.get('next')==='editor'?'/editor':pagesPath);
     } catch(error) {setError(errorText(error));setPending(false);}
   }
-  const next = current.get('next')==='editor'?'?next=editor':'';
+  const resumeEditor = current.get('next')==='editor';
+  const next = resumeEditor?'?next=editor':'';
+  async function signInWithGoogle() {
+    setPending(true);
+    setError('');
+    try { await beginGoogle({resumeEditor}); }
+    catch(error) {setError(errorText(error));setPending(false);}
+  }
   return <><Header/><main className="auth">
-    <div className="eyebrow"><LockKeyhole size={15}/> Your workspace</div>
-    <h1>{register?'Start publishing.':'Welcome back.'}</h1>
-    <p>{register?'Your drafts and links follow you across devices.':'Sign in to open your drafts and manage shared links.'}</p>
+    <h1>{register?'Create an account':'Log in'}</h1>
+    {error&&<Alert>{error}</Alert>}
+    {google&&<div className="google-signin">
+      <button type="button" className="button google-button" onClick={signInWithGoogle} disabled={pending}>
+        <img src="/google-g.png" alt="" width="18" height="18"/> Continue with Google
+      </button>
+      <div className="auth-divider">or use email</div>
+    </div>}
     <form className="form" onSubmit={submit}>
       <label>Email<input required type="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>
       <label>Password<input type="password" autoComplete={register?'new-password':'current-password'} minLength={register?12:1} maxLength={128} required value={password} onChange={e=>setPassword(e.target.value)}/></label>
       {register&&<small>Use at least 12 characters.</small>}
-      {error&&<Alert>{error}</Alert>}
       <button className="button primary" disabled={pending}>{pending?'Please wait…':register?'Create account':'Log in'}<ArrowRight size={17}/></button>
     </form>
     <p>{register?'Already have an account? ':'Need a workspace? '}<a href={(register?'/login':'/register')+next}>{register?'Log in':'Create account'}</a></p>
@@ -141,7 +170,39 @@ function Workspace({account,children}:{account:Account;children:ReactNode}) {
     <div className="shell dashboard-grid"><nav className="side-nav" aria-label="Workspace">
       <span>Workspace</span><a href={pagesPath}><FileText size={17}/> My pages</a><a href="/dashboard/pages/new"><Plus size={17}/> New page</a>
       <a href="/templates"><LayoutTemplate size={17}/> Templates</a>
-    </nav><main id="main">{error&&<Alert>{error}</Alert>}{children}</main></div></>;
+      <a href="/dashboard/settings"><Settings size={17}/> Account</a>
+    </nav><main id="main">{error&&<Alert>{error}</Alert>}
+      {current.get('google')==='connected'&&<p className="success" role="status"><Check size={16}/> Google account connected.</p>}
+      {children}
+    </main></div></>;
+}
+
+function AccountSettings({account,google}:{account:Account;google:boolean}) {
+  const [busy,setBusy] = useState(false);
+  const [error,setError] = useState(googleNotice);
+  async function connect() {
+    setError('');
+    setBusy(true);
+    try { await beginGoogle({connect:true}); }
+    catch(error) {setError(errorText(error));setBusy(false);}
+  }
+  return <div className="account-settings">
+    <div className="dash-heading"><h1>Account</h1></div>
+    <section className="panel">
+      <h2>Sign-in email</h2>
+      <p>{account.email}</p>
+    </section>
+    <section className="panel">
+      <h2>Google account</h2>
+      {error&&<Alert>{error}</Alert>}
+      {account.googleConnected
+        ? <p className="connected"><Check size={16}/> Connected</p>
+        : google
+          ? <><p>Connect Google to use it to sign in to this workspace.</p>
+            <button className="button secondary" disabled={busy} onClick={connect}>Connect Google account</button></>
+          : <p>Google sign-in is unavailable on this deployment.</p>}
+    </section>
+  </div>;
 }
 const statuses:PageStatus[] = ['draft','live','expired','revoked'];
 function Badge({status}:{status:PageStatus}) {return <span className={'badge '+status}><span className="status-dot"/>{status}</span>;}
@@ -312,9 +373,9 @@ function Editor({account,initial}:{account:Account|null;initial?:OwnedPage}) {
           <button className="button secondary small" disabled={page.sections.length>=24} onClick={()=>addBlock('paragraph')}><Plus size={14}/> Paragraph</button>
           <button className="button secondary small" disabled={page.sections.length>=24} onClick={()=>addBlock('button')}><Plus size={14}/> Button</button>
         </div>
-        {ai&&<button className="button secondary small" onClick={()=>setShowAi(!showAi)}><Sparkles size={16}/> {showAi?'Close AI draft':'Draft with AI'}</button>}
+        {ai&&<button className="button secondary small" onClick={()=>setShowAi(!showAi)}>{showAi?'Close AI draft':'Draft with AI'}</button>}
         {showAi&&<div className="form"><label>Describe your page<textarea rows={4} maxLength={1200} value={prompt} onChange={e=>setPrompt(e.target.value)}/></label><small>Generating replaces the current editor content. Review and save your draft when ready.</small>
-          <button className="button secondary small" disabled={!prompt.trim()} onClick={generate}>Generate draft <Sparkles size={15}/></button></div>}
+          <button className="button secondary small" disabled={!prompt.trim()} onClick={generate}>Generate draft</button></div>}
       </fieldset>
       <div className="editor-right">
         <div className="panel editor-preview"><div className="preview-bar"><strong>Preview</strong><div className="inline-actions">
@@ -370,7 +431,7 @@ function Report({slug}:{slug:string}) {
     try {await request('/api/abuse/report','POST',{slug,category,detail});setSent(true);}
     catch(error){setError(errorText(error));}finally{setPending(false);}
   }
-  return <><Header/><main className="auth"><div className="eyebrow"><Shield size={15}/> Trust and safety</div><h1>Report this page.</h1>
+  return <><Header/><main className="auth"><h1>Report this page</h1>
     {sent?<p className="success" role="status"><Check size={16}/> Report submitted for review.</p>:<form className="form" onSubmit={submit}>
       <label>Reason<select value={category} onChange={e=>setCategory(e.target.value)}><option value="phishing">Phishing or impersonation</option><option value="harassment">Harassment</option><option value="other">Other</option></select></label>
       <label>What happened?<textarea rows={5} required maxLength={800} value={detail} onChange={e=>setDetail(e.target.value)}/></label>
@@ -380,7 +441,7 @@ function Report({slug}:{slug:string}) {
 }
 function Policy({privacy}:{privacy:boolean}){
   return <><Header/><main className="shell section-page legal"><h1>{privacy?'Privacy':'Acceptable use'}</h1>
-    {privacy?<><p>GhostPage stores your email, a password hash, your drafts, published versions and session records. People with your live link can read the published page until it expires or is revoked.</p>
+    {privacy?<><p>GhostPage stores your email, drafts, published pages and sessions. If you use a password, GhostPage stores its hash. If you connect Google, it stores your Google account identifier. People with your live link can read the published page until it expires or is revoked.</p>
       <p>If you explicitly use AI generation, your prompt is sent to the configured AI provider. Keep passwords and sensitive personal data out of your prompt and published page.</p>
       <p>Copies made outside GhostPage may survive expiry. Abuse reports are stored for review.</p></>
       :<><p>Use GhostPage for lawful publishing. Phishing, impersonation, malware, credential collection, harassment and deceptive content are prohibited.</p>
@@ -390,9 +451,13 @@ function Policy({privacy}:{privacy:boolean}){
 function App(){
   const [account,setAccount] = useState<Account|null>(null);
   const [loading,setLoading] = useState(true);
+  const [google,setGoogle] = useState(false);
   const [error,setError] = useState('');
   useEffect(()=>{
     const controller=new AbortController();
+    if (path==='/login'||path==='/register'||path.startsWith('/dashboard')) {
+      request<Config>('/api/config','GET',undefined,controller.signal).then(result=>setGoogle(result.googleAvailable)).catch(()=>{});
+    }
     request<Account>('/api/me','GET',undefined,controller.signal).then(setAccount).catch(error=>{
       if(!controller.signal.aborted&&!(error instanceof ApiError&&error.status===401))setError(errorText(error));
     }).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
@@ -407,7 +472,7 @@ function App(){
   },[]);
   if(path==='/')return <Landing account={account}/>;
   if(path==='/templates')return <Templates account={account}/>;
-  if(path==='/login'||path==='/register')return <Auth register={path==='/register'}/>;
+  if(path==='/login'||path==='/register')return <Auth register={path==='/register'} google={google}/>;
   if(path==='/privacy'||path==='/acceptable-use')return <Policy privacy={path==='/privacy'}/>;
   if(path.startsWith('/report/'))return <Report slug={path.slice(8)}/>;
   if(path==='/editor'||path.startsWith('/dashboard')){
@@ -415,7 +480,8 @@ function App(){
     if(error)return <><Header/><main className="shell section-page"><Alert>{error}</Alert></main></>;
     if(path==='/editor')return account?<Workspace account={account}><Editor account={account}/></Workspace>
       :<><Header/><main className="shell public-editor"><Editor account={null}/></main><Footer/></>;
-    if(!account)return <Auth register={false}/>;
+    if(!account)return <Auth register={false} google={google}/>;
+    if(path==='/dashboard/settings')return <Workspace account={account}><AccountSettings account={account} google={google}/></Workspace>;
     if(path==='/dashboard/pages/new')return <Workspace account={account}><Editor account={account}/></Workspace>;
     if(path.startsWith('/dashboard/pages/'))return <Workspace account={account}><LoadEditor account={account} id={path.slice(17)}/></Workspace>;
     return <Workspace account={account}><Dashboard/></Workspace>;
