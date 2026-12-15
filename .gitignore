@@ -1,0 +1,9 @@
+/target/
+/web/dist/
+/web/node_modules/
+.env
+.env.*
+!.env.example
+*.log
+/web/playwright-report/
+/web/test-results/

@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: ilrksy-ghostpage
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: singapore
+    plan: starter
+    healthCheckPath: /readyz
+    domains:
+      - ghost.ilrksy.com
+    envVars:
+      - key: APP_URL
+        value: https://ghost.ilrksy.com
+      - key: PORT
+        value: "18770"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: ghostpage-db
+          property: connectionString
+      - key: GHOST_MODERATOR_TOKEN
+        generateValue: true
+      - key: GOOGLE_GENERATIVE_AI_API_KEY
+        sync: false
+      - key: AI_DEFAULT_MODEL
+        sync: false
+databases:
+  - name: ghostpage-db
+    region: singapore
+    plan: 0.1c-256mb
+    postgresMajorVersion: "17"
+    ipAllowList: []

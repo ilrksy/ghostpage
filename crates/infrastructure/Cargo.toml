@@ -1,0 +1,12 @@
+[package]
+name = "ghost-infrastructure"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ghost-domain = { path = "../domain" }
+chrono.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+uuid.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,34 @@
+name: ghostpage
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ghostpage
+      POSTGRES_DB: ghostpage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "ghostpage", "-d", "ghostpage"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  app:
+    image: ${GHOSTPAGE_IMAGE:-ghostpage:phase1}
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_URL: ${APP_URL:-http://localhost:18770}
+      PORT: 18770
+      DATABASE_URL: postgresql://ghostpage:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/ghostpage
+      GHOST_MODERATOR_TOKEN: ${GHOST_MODERATOR_TOKEN:-}
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:-}
+      AI_DEFAULT_MODEL: ${AI_DEFAULT_MODEL:-}
+    ports:
+      - "127.0.0.1:18770:18770"
+volumes:
+  db_data:

@@ -1,0 +1,7 @@
+[package]
+name = "ghost-renderer"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+ghost-domain = { path = "../domain" }
