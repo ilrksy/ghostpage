@@ -13,3 +13,7 @@ Loopback client and native optimized Rust server on a shared Intel Core i3-4160 
 | 1,000 | 100 | 0 | 739 | 128.16 ms | 212.72 ms | 233.34 ms |
 
 The measured p95 exceeded the 100 ms target. Peak sampled Rust process RSS was 97,204 kB. Server CPU time increased by about 0.48 seconds over the registration, warm-up and timed requests combined. PostgreSQL showed 12 open application connections immediately after the run. This snapshot reports configured pool occupancy, without a continuous measurement of time spent waiting for a connection.
+
+## Local container
+
+The Compose deployment runs the verified release binaries and Vite output in the non-root Debian runtime image. Readiness returned HTTP 200 with UID 10001, and only the app was published on loopback. The app database has no host port. The independent Docker build from a fresh image reached Cargo registry resolution and stalled in this environment. The working local image was assembled from the release artifacts built and tested on the host.

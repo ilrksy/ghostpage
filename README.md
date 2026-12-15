@@ -38,4 +38,4 @@ For browser verification, install Chromium with `cd web && npm exec -- playwrigh
 - Pricing, payments, access gates, single-use links, uploads, generated QR codes, traffic analytics, OAuth, email verification and password recovery belong to later work.
 - Expiry and revocation stop future GhostPage responses. Copies and screenshots are outside GhostPage’s control.
 
-[Architecture](docs/ADR-001.md) · [API](docs/api.md) · [OpenAPI](docs/openapi.json) · [Threat model](docs/threat-model.md) · [Deployment](docs/deployment.md)
+[Architecture](docs/ADR-001.md) · [API](docs/api.md) · [OpenAPI](docs/openapi.json) · [Threat model](docs/threat-model.md) · [Deployment](docs/deployment.md) · [Verification](docs/verification.md)
